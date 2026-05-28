@@ -7,11 +7,11 @@ export function readAppParams() {
 }
 
 export function setAppUrl({ room, username }) {
-  const params = new URLSearchParams()
-  if (room) params.set("room", room)
-  if (username) params.set("username", username)
-  const query = params.toString()
-  const next = query ? `?${query}` : window.location.pathname
+  const url = new URL(window.location.href)
+  url.search = ""
+  if (room) url.searchParams.set("room", room)
+  if (username) url.searchParams.set("username", username)
+  const next = url.search ? `${url.pathname}${url.search}` : url.pathname
   window.history.pushState({}, "", next)
   window.dispatchEvent(new Event("appurlchange"))
 }

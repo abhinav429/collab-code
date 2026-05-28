@@ -15,9 +15,14 @@ export default function Lobby() {
     }
 
     if (mode === "create") {
-      const roomId = generateRoomId()
-      setError("")
-      setAppUrl({ room: roomId, username: name })
+      try {
+        const roomId = generateRoomId()
+        setError("")
+        setAppUrl({ room: roomId, username: name })
+      } catch (err) {
+        setError("Could not create a room. Try again or refresh the page.")
+        console.error("create room failed", err)
+      }
       return
     }
 

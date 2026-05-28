@@ -3,6 +3,7 @@ import { Editor } from "@monaco-editor/react"
 import { MonacoBinding } from "y-monaco"
 import * as Y from "yjs"
 import { SocketIOProvider } from "y-socket.io"
+import { copyTextToClipboard } from "../lib/clipboard.js"
 import { buildInviteUrl, setAppUrl } from "../lib/url.js"
 import {
   collectOnlineUsers,
@@ -23,6 +24,14 @@ import {
   DEFAULT_EDITOR_LANGUAGE,
   EDITOR_LANGUAGES,
 } from "../lib/languages.js"
+import { runJavaScriptInBrowser } from "../lib/runCode.js"
+import {
+  appendRunToDoc,
+  createRunEntry,
+  nonJavaScriptRunResult,
+  parseRunsFromYArray,
+} from "../lib/runs.js"
+import OutputPanel from "./OutputPanel.jsx"
 
 const DEFAULT_EDITOR_VALUE = `// Collab Code — shared workspace
 // Invite others with your room link.
@@ -45,9 +54,12 @@ export default function EditorSession({ roomId, username }) {
   const [copyStatus, setCopyStatus] = useState("")
   const [language, setLanguage] = useState(DEFAULT_EDITOR_LANGUAGE)
   const [editorReady, setEditorReady] = useState(false)
+  const [runs, setRuns] = useState([])
+  const [isRunning, setIsRunning] = useState(false)
 
   const ydoc = useMemo(() => new Y.Doc(), [])
   const yText = useMemo(() => ydoc.getText("monaco"), [ydoc])
+  const yRuns = useMemo(() => ydoc.getArray("runs"), [ydoc])
   const selfColor = useMemo(() => buildUserPresence(username).color, [username])
 
   const handleMount = (editor) => {
@@ -169,15 +181,44 @@ export default function EditorSession({ roomId, username }) {
     }
   }, [editorReady, roomId, yText])
 
-  const copyInviteLink = async () => {
+  useEffect(() => {
+    const syncRuns = () => setRuns(parseRunsFromYArray(yRuns))
+    syncRuns()
+    yRuns.observe(syncRuns)
+    return () => yRuns.unobserve(syncRuns)
+  }, [yRuns])
+
+  const handleRun = () => {
+    const editor = editorRef.current
+    if (!editor || isRunning) return
+
+    setIsRunning(true)
     try {
-      await navigator.clipboard.writeText(buildInviteUrl(roomId))
-      setCopyStatus("Copied!")
-      setTimeout(() => setCopyStatus(""), 2000)
-    } catch {
-      setCopyStatus("Copy failed")
-      setTimeout(() => setCopyStatus(""), 2000)
+      const code = editor.getModel()?.getValue() ?? ""
+      const result =
+        language === "javascript"
+          ? runJavaScriptInBrowser(code)
+          : nonJavaScriptRunResult()
+
+      const entry = createRunEntry({
+        username,
+        language,
+        status: result.status,
+        output: result.output,
+      })
+      appendRunToDoc(yRuns, entry)
+    } finally {
+      setIsRunning(false)
     }
+  }
+
+  const copyInviteLink = async (e) => {
+    e.preventDefault()
+    e.stopPropagation()
+    const url = buildInviteUrl(roomId)
+    const ok = await copyTextToClipboard(url)
+    setCopyStatus(ok ? "Copied!" : "Copy failed — select link in address bar")
+    setTimeout(() => setCopyStatus(""), 3000)
   }
 
   const leaveRoom = () => {
@@ -271,6 +312,14 @@ export default function EditorSession({ roomId, username }) {
                 ))}
               </select>
             </label>
+            <button
+              type="button"
+              onClick={handleRun}
+              disabled={isRunning}
+              className="text-sm px-3 py-1.5 rounded-lg bg-emerald-600 text-white font-medium hover:bg-emerald-500 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+            >
+              {isRunning ? "Running..." : "Run"}
+            </button>
           </div>
           <div className="flex-1 min-h-0">
             <Editor
@@ -281,6 +330,7 @@ export default function EditorSession({ roomId, username }) {
               onMount={handleMount}
             />
           </div>
+          <OutputPanel runs={runs} className="max-h-44 shrink-0" />
         </section>
       </div>
     </main>

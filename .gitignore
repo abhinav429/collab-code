@@ -1,3 +1,30 @@
+# Secrets
 .env
-node_modules
+.env.*
+!.env.example
+
+# Dependencies
+node_modules/
+**/node_modules/
+
+# Build output
+dist/
+**/dist/
+Frontend/dist/
+Backend/public/
+
+# Private notes (AWS playbook, plans)
 .private/
+
+# OS / editor
+.DS_Store
+**/.DS_Store
+Thumbs.db
+
+# Logs
+*.log
+npm-debug.log*
+
+# Local tooling
+.vscode/
+.idea/
